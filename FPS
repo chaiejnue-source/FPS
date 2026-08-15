@@ -1,0 +1,539 @@
+local Fluent = loadstring(game:HttpGet("https://github.com/dawid-scripts/Fluent/releases/latest/download/main.lua"))()
+
+local Window = Fluent:CreateWindow({
+    Title = "Universal Master Hub",
+    SubTitle = "v0.4.0 (All Games Supported)",
+    TabWidth = 160,
+    Size = UDim2.fromOffset(530, 340),
+    Acrylic = false,
+    Theme = "Dark",
+    MinimizeKey = Enum.KeyCode.LeftControl
+})
+
+local Tabs = {
+    Player = Window:AddTab({ Title = " ตัวละคร (Player)", Icon = "user" }),
+    Visuals = Window:AddTab({ Title = " มองทะลุ (ESP/Visuals)", Icon = "eye" }),
+    Teleport = Window:AddTab({ Title = " วาร์ป (Teleport)", Icon = "map-pin" }),
+    Misc = Window:AddTab({ Title = " ทั่วไป (Misc)", Icon = "settings" }),
+    HubSettings = Window:AddTab({ Title = " ปรับปุ่ม HUB", Icon = "sliders" })
+}
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local LocalPlayer = Players.LocalPlayer
+
+-- ==========================================
+-- แท็บ 1: ระบบตัวละคร (Player)
+-- ==========================================
+
+-- 1. WalkSpeed
+local targetSpeed = 16
+local speedEnabled = false
+
+Tabs.Player:AddInput("SpeedInput", {
+    Title = "ความเร็วการวิ่ง (Speed)",
+    Default = "16",
+    Numeric = true,
+    Finished = true,
+    Callback = function(Value)
+        local num = tonumber(Value)
+        if num then targetSpeed = num end
+    end
+})
+
+Tabs.Player:AddToggle("SpeedToggle", {
+    Title = "เปิดใช้งานความเร็ววิ่ง",
+    Default = false,
+    Callback = function(Value)
+        speedEnabled = Value
+    end
+})
+
+RunService.RenderStepped:Connect(function()
+    if speedEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        LocalPlayer.Character:FindFirstChildOfClass("Humanoid").WalkSpeed = targetSpeed
+    end
+end)
+
+-- 2. JumpPower
+local targetJump = 50
+local jumpEnabled = false
+
+Tabs.Player:AddInput("JumpInput", {
+    Title = "พลังการกระโดด (Jump Power)",
+    Default = "50",
+    Numeric = true,
+    Finished = true,
+    Callback = function(Value)
+        local num = tonumber(Value)
+        if num then targetJump = num end
+    end
+})
+
+Tabs.Player:AddToggle("JumpToggle", {
+    Title = "เปิดใช้งานพลังกระโดด",
+    Default = false,
+    Callback = function(Value)
+        jumpEnabled = Value
+    end
+})
+
+RunService.RenderStepped:Connect(function()
+    if jumpEnabled and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        hum.UseJumpPower = true
+        hum.JumpPower = targetJump
+    end
+end)
+
+-- 3. Infinite Jump
+local infJump = false
+UserInputService.JumpRequest:Connect(function()
+    if infJump and LocalPlayer.Character then
+        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end)
+
+Tabs.Player:AddToggle("InfJumpToggle", {
+    Title = "Infinite Jump (กระโดดกลางอากาศ)",
+    Default = false,
+    Callback = function(Value)
+        infJump = Value
+    end
+})
+
+-- 4. Noclip
+local noclip = false
+RunService.Stepped:Connect(function()
+    if noclip and LocalPlayer.Character then
+        for _, part in ipairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then part.CanCollide = false end
+        end
+    end
+end)
+
+Tabs.Player:AddToggle("NoclipToggle", {
+    Title = "Noclip (เดินทะลุสิ่งกีดขวาง)",
+    Default = false,
+    Callback = function(Value)
+        noclip = Value
+    end
+})
+
+-- 5. FLY MOBILE CONTROL PAD (v0.3.4.2)
+local flying = false
+local flySpeedVal = 1
+local upPressed = false
+local downPressed = false
+local flyPadGui = nil
+local bv, bg
+
+local function stopFlying()
+    flying = false
+    if bv then bv:Destroy() bv = nil end
+    if bg then bg:Destroy() bg = nil end
+end
+
+local function startFlying()
+    stopFlying()
+    flying = true
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    bv = Instance.new("BodyVelocity", hrp)
+    bv.MaxForce = Vector3.new(1,1,1) * 9e9
+    bg = Instance.new("BodyGyro", hrp)
+    bg.MaxTorque = Vector3.new(1,1,1) * 9e9
+
+    task.spawn(function()
+        local cam = workspace.CurrentCamera
+        while flying and hrp and bv and bg do
+            local moveDir = char:FindFirstChildOfClass("Humanoid") and char:FindFirstChildOfClass("Humanoid").MoveDirection or Vector3.new()
+            local yVel = 0
+            if upPressed then yVel = 35 * flySpeedVal end
+            if downPressed then yVel = -35 * flySpeedVal end
+
+            bv.Velocity = (cam.CFrame.LookVector * (moveDir.Magnitude > 0 and (flySpeedVal * 30) or 0)) + Vector3.new(0, yVel, 0)
+            bg.CFrame = cam.CFrame
+            task.wait()
+        end
+        stopFlying()
+    end)
+end
+
+local function createFlyPad()
+    if flyPadGui then flyPadGui:Destroy() end
+
+    local CoreGui = game:GetService("CoreGui")
+
+    flyPadGui = Instance.new("ScreenGui")
+    flyPadGui.Name = "MobileFlyPad"
+    flyPadGui.ResetOnSpawn = false
+    flyPadGui.Parent = (gethui and gethui()) or CoreGui:FindFirstChild("RobloxGui") or LocalPlayer:WaitForChild("PlayerGui")
+
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Name = "MainFrame"
+    mainFrame.Size = UDim2.new(0, 210, 0, 95)
+    mainFrame.Position = UDim2.new(0.4, 0, 0.4, 0)
+    mainFrame.BackgroundTransparency = 1
+    mainFrame.Parent = flyPadGui
+
+    local contentFrame = Instance.new("Frame")
+    contentFrame.Name = "ContentFrame"
+    contentFrame.Size = UDim2.new(0, 210, 0, 65)
+    contentFrame.Position = UDim2.new(0, 0, 0, 30)
+    contentFrame.BackgroundTransparency = 1
+    contentFrame.Parent = mainFrame
+
+    local function createBtn(parent, name, text, pos, size, bgCol, textCol)
+        local btn = Instance.new("TextButton")
+        btn.Name = name
+        btn.Text = text
+        btn.Position = pos
+        btn.Size = size
+        btn.BackgroundColor3 = bgCol
+        btn.TextColor3 = textCol or Color3.fromRGB(0, 0, 0)
+        btn.Font = Enum.Font.SourceSansBold
+        btn.TextSize = 15
+        btn.BorderSizePixel = 1
+        btn.BorderColor3 = Color3.fromRGB(0, 0, 0)
+        btn.Parent = parent
+        return btn
+    end
+
+    local btnX = createBtn(mainFrame, "BtnX", "X", UDim2.new(0, 0, 0, 0), UDim2.new(0, 40, 0, 30), Color3.fromRGB(235, 20, 20), Color3.fromRGB(0,0,0))
+    local btnPurpleDash = createBtn(mainFrame, "BtnPurple", "-", UDim2.new(0, 40, 0, 0), UDim2.new(0, 40, 0, 30), Color3.fromRGB(180, 110, 230), Color3.fromRGB(0,0,0))
+    local headerTitle = createBtn(mainFrame, "Header", "FLY WACK SHOP", UDim2.new(0, 80, 0, 0), UDim2.new(0, 130, 0, 30), Color3.fromRGB(235, 90, 215), Color3.fromRGB(0,0,0))
+
+    local btnUp = createBtn(contentFrame, "BtnUp", "ขึ้น", UDim2.new(0, 0, 0, 0), UDim2.new(0, 40, 0, 32), Color3.fromRGB(0, 0, 0), Color3.fromRGB(255, 255, 255))
+    local btnPlus = createBtn(contentFrame, "BtnPlus", "+", UDim2.new(0, 40, 0, 0), UDim2.new(0, 40, 0, 32), Color3.fromRGB(110, 140, 255), Color3.fromRGB(0,0,0))
+    local btnDown = createBtn(contentFrame, "BtnDown", "ลง", UDim2.new(0, 0, 0, 32), UDim2.new(0, 40, 0, 32), Color3.fromRGB(210, 255, 120), Color3.fromRGB(0,0,0))
+    local btnMinus = createBtn(contentFrame, "BtnMinus", "-", UDim2.new(0, 40, 0, 32), UDim2.new(0, 40, 0, 32), Color3.fromRGB(120, 240, 255), Color3.fromRGB(0,0,0))
+    local speedDisplay = createBtn(contentFrame, "SpeedDisplay", tostring(flySpeedVal), UDim2.new(0, 80, 0, 32), UDim2.new(0, 65, 0, 32), Color3.fromRGB(255, 110, 0), Color3.fromRGB(0,0,0))
+    local btnFlyToggle = createBtn(contentFrame, "BtnFlyToggle", "บิน", UDim2.new(0, 145, 0, 32), UDim2.new(0, 65, 0, 32), Color3.fromRGB(255, 235, 60), Color3.fromRGB(0,0,0))
+
+    local dragging, dragStart, startPos
+    headerTitle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = mainFrame.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+
+    headerTitle.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+
+    btnX.MouseButton1Click:Connect(function()
+        stopFlying()
+        flyPadGui.Enabled = false
+    end)
+
+    local isCollapsed = false
+    btnPurpleDash.MouseButton1Click:Connect(function()
+        isCollapsed = not isCollapsed
+        contentFrame.Visible = not isCollapsed
+        btnPurpleDash.Text = isCollapsed and "+" or "-"
+    end)
+
+    btnPlus.MouseButton1Click:Connect(function()
+        flySpeedVal = flySpeedVal + 1
+        speedDisplay.Text = tostring(flySpeedVal)
+    end)
+
+    btnMinus.MouseButton1Click:Connect(function()
+        if flySpeedVal > 1 then
+            flySpeedVal = flySpeedVal - 1
+            speedDisplay.Text = tostring(flySpeedVal)
+        end
+    end)
+
+    btnUp.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then upPressed = true end
+    end)
+    btnUp.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then upPressed = false end
+    end)
+
+    btnDown.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then downPressed = true end
+    end)
+    btnDown.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then downPressed = false end
+    end)
+
+    btnFlyToggle.MouseButton1Click:Connect(function()
+        if flying then
+            stopFlying()
+            btnFlyToggle.BackgroundColor3 = Color3.fromRGB(255, 235, 60)
+        else
+            startFlying()
+            btnFlyToggle.BackgroundColor3 = Color3.fromRGB(100, 255, 100)
+        end
+    end)
+end
+
+Tabs.Player:AddToggle("FlyPadToggle", {
+    Title = "Fly Mobile Control Pad (บินสไตล์มือถือ)",
+    Default = false,
+    Callback = function(Value)
+        if Value then
+            if not flyPadGui then createFlyPad() else flyPadGui.Enabled = true end
+        else
+            stopFlying()
+            if flyPadGui then flyPadGui.Enabled = false end
+        end
+    end
+})
+
+-- ==========================================
+-- แท็บ 2: มองทะลุกำแพง / แสงสว่าง (ESP & Visuals)
+-- ==========================================
+
+local playerEspEnabled = false
+local espObjects = {}
+
+local function createPlayerESP(plr)
+    if plr == LocalPlayer then return end
+    
+    local function applyESP(char)
+        if not char then return end
+        if char:FindFirstChild("PlayerHighlight") then return end
+
+        local hl = Instance.new("Highlight")
+        hl.Name = "PlayerHighlight"
+        hl.FillColor = Color3.fromRGB(255, 50, 50)
+        hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+        hl.FillTransparency = 0.5
+        hl.Parent = char
+        table.insert(espObjects, hl)
+    end
+
+    if plr.Character then applyESP(plr.Character) end
+    plr.CharacterAdded:Connect(applyESP)
+end
+
+Tabs.Visuals:AddToggle("PlayerESPToggle", {
+    Title = "ESP มองเห็นผู้เล่นอื่นทะลุกำแพง",
+    Default = false,
+    Callback = function(Value)
+        playerEspEnabled = Value
+        if playerEspEnabled then
+            for _, plr in ipairs(Players:GetPlayers()) do
+                createPlayerESP(plr)
+            end
+            Players.PlayerAdded:Connect(createPlayerESP)
+        else
+            for _, hl in ipairs(espObjects) do
+                if hl and hl.Parent then hl:Destroy() end
+            end
+            espObjects = {}
+        end
+    end
+})
+
+-- Fullbright (สว่างสดใส ไม่มืด)
+local fullbrightEnabled = false
+local oldBrightness = Lighting.Brightness
+local oldClockTime = Lighting.ClockTime
+local oldFogEnd = Lighting.FogEnd
+
+Tabs.Visuals:AddToggle("FullbrightToggle", {
+    Title = "Fullbright (สว่างเต็มที่ / ลบหมอกในเกม)",
+    Default = false,
+    Callback = function(Value)
+        fullbrightEnabled = Value
+        if fullbrightEnabled then
+            Lighting.Brightness = 2
+            Lighting.ClockTime = 14
+            Lighting.FogEnd = 100000
+            Lighting.GlobalShadows = false
+        else
+            Lighting.Brightness = oldBrightness
+            Lighting.ClockTime = oldClockTime
+            Lighting.FogEnd = oldFogEnd
+            Lighting.GlobalShadows = true
+        end
+    end
+})
+
+-- ==========================================
+-- แท็บ 3: วาร์ป (Teleport)
+-- ==========================================
+
+local selectedPlayer = nil
+local playerList = {}
+
+local function updatePlayerList()
+    playerList = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            table.insert(playerList, plr.Name)
+        end
+    end
+    return playerList
+end
+
+local playerDropdown = Tabs.Teleport:AddDropdown("PlayerTPDropdown", {
+    Title = "เลือกผู้เล่นที่จะวาร์ปไปหา",
+    Values = updatePlayerList(),
+    Multi = false,
+    Default = 1,
+    Callback = function(Value)
+        selectedPlayer = Value
+    end
+})
+
+Tabs.Teleport:AddButton({
+    Title = "รีเฟรชรายชื่อผู้เล่น",
+    Callback = function()
+        playerDropdown:SetValues(updatePlayerList())
+    end
+})
+
+Tabs.Teleport:AddButton({
+    Title = "วาร์ปไปหาผู้เล่นที่เลือก",
+    Callback = function()
+        if selectedPlayer then
+            local targetPlr = Players:FindFirstChild(selectedPlayer)
+            if targetPlr and targetPlr.Character and targetPlr.Character:FindFirstChild("HumanoidRootPart") then
+                if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                    LocalPlayer.Character.HumanoidRootPart.CFrame = targetPlr.Character.HumanoidRootPart.CFrame * CFrame.new(0, 0, -3)
+                end
+            end
+        end
+    end
+})
+
+-- ==========================================
+-- แท็บ 4: ทั่วไป (Misc)
+-- ==========================================
+
+-- Anti-AFK
+local antiAfk = false
+Tabs.Misc:AddToggle("AntiAFKToggle", {
+    Title = "Anti-AFK (กันหลุด 20 นาที)",
+    Default = false,
+    Callback = function(Value)
+        antiAfk = Value
+    end
+})
+
+local vu = game:GetService("VirtualUser")
+LocalPlayer.Idled:Connect(function()
+    if antiAfk then
+        vu:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+        task.wait(1)
+        vu:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    end
+end)
+
+-- Shift Lock มือถือ
+local mobileShiftLock = false
+Tabs.Misc:AddToggle("MobileShiftLock", {
+    Title = "Shift Lock มือถือ (ล็อกมุมกล้อง)",
+    Default = false,
+    Callback = function(Value)
+        mobileShiftLock = Value
+        LocalPlayer.DevEnableMouseLock = mobileShiftLock
+    end
+})
+
+-- Server Rejoin
+Tabs.Misc:AddButton({
+    Title = "Rejoin (เชื่อมต่อเซิร์ฟเดิมใหม่)",
+    Callback = function()
+        game:GetService("TeleportService"):Teleport(game.PlaceId, LocalPlayer)
+    end
+})
+
+-- ==========================================
+-- ปุ่ม HUB บนหน้าจอ (ปรับขนาด & ย้ายตำแหน่งได้)
+-- ==========================================
+local CoreGui = game:GetService("CoreGui")
+
+local toggleGui = Instance.new("ScreenGui")
+toggleGui.Name = "MobileToggleIconGui"
+toggleGui.ResetOnSpawn = false
+toggleGui.Parent = (gethui and gethui()) or CoreGui:FindFirstChild("RobloxGui") or LocalPlayer:WaitForChild("PlayerGui")
+
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "ToggleBtn"
+toggleBtn.Size = UDim2.new(0, 60, 0, 60)
+toggleBtn.Position = UDim2.new(0.05, 0, 0.4, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+toggleBtn.BackgroundTransparency = 0.15
+toggleBtn.Text = "HUB"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleBtn.TextSize = 16
+toggleBtn.Font = Enum.Font.SourceSansBold
+toggleBtn.Parent = toggleGui
+
+local uiCorner = Instance.new("UICorner", toggleBtn)
+uiCorner.CornerRadius = UDim.new(1, 0)
+
+local uiStroke = Instance.new("UIStroke", toggleBtn)
+uiStroke.Color = Color3.fromRGB(0, 170, 255)
+uiStroke.Thickness = 2.5
+
+Tabs.HubSettings:AddInput("HubSizeInput", {
+    Title = "ขนาดปุ่ม HUB (เช่น 60)",
+    Default = "60",
+    Numeric = true,
+    Finished = true,
+    Callback = function(Value)
+        local num = tonumber(Value)
+        if num and num > 0 then toggleBtn.Size = UDim2.new(0, num, 0, num) end
+    end
+})
+
+Tabs.HubSettings:AddInput("HubTransInput", {
+    Title = "ความโปร่งใสปุ่ม HUB % (0 - 90)",
+    Default = "15",
+    Numeric = true,
+    Finished = true,
+    Callback = function(Value)
+        local num = tonumber(Value)
+        if num then toggleBtn.BackgroundTransparency = math.clamp(num, 0, 90) / 100 end
+    end
+})
+
+local dragging, dragStart, startPos
+toggleBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = toggleBtn.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        toggleBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+toggleBtn.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+toggleBtn.MouseButton1Click:Connect(function()
+    Window:Minimize()
+end)
